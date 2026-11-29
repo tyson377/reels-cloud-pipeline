@@ -2,10 +2,12 @@ import os
 import sys
 import json
 import argparse
+import time
 from datetime import datetime, timezone
 import requests
 
-CHANNEL_ID = "6af9587bece6dfde5fce6fbd"
+IG_CHANNEL_ID = "6af9587bece6dfde5fce6fbd"
+FB_CHANNEL_ID = "6b0bd6658541f09ecbe0f62f"
 MANIFEST_FILE = "schedule_manifest.json"
 
 def get_slot_from_time():
@@ -19,6 +21,75 @@ def get_slot_from_time():
         return "Stick Story"
     else:
         return "Tall Tale 3D"
+
+def publish_to_channel(api_key, channel_id, service, video_url, caption):
+    mutation = """
+    mutation CreatePost($input: CreatePostInput!) {
+      createPost(input: $input) {
+        ... on PostActionSuccess {
+          post {
+            id
+            status
+          }
+        }
+        ... on InvalidInputError {
+          message
+        }
+        ... on LimitReachedError {
+          message
+        }
+        ... on UnexpectedError {
+          message
+        }
+      }
+    }
+    """
+
+    meta = {}
+    if service == "instagram":
+        meta = {
+            "instagram": {
+                "type": "reel",
+                "shouldShareToFeed": True
+            }
+        }
+    elif service == "facebook":
+        meta = {
+            "facebook": {
+                "type": "reel"
+            }
+        }
+
+    variables = {
+        "input": {
+            "channelId": channel_id,
+            "mode": "shareNow",
+            "schedulingType": "automatic",
+            "needsApproval": False,
+            "text": caption,
+            "assets": [
+                {
+                    "video": {
+                        "url": video_url,
+                        "metadata": {
+                            "thumbnailOffset": 1500
+                        }
+                    }
+                }
+            ],
+            "metadata": meta
+        }
+    }
+
+    headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+    resp = requests.post("https://api.buffer.com", json={"query": mutation, "variables": variables}, headers=headers, timeout=60).json()
+
+    post = resp.get("data", {}).get("createPost", {}).get("post")
+    if not post:
+        print(f"[!] Warning: Failed to publish to {service} ({channel_id}): {resp}")
+        return None
+
+    return post["id"]
 
 def main():
     parser = argparse.ArgumentParser()
@@ -76,67 +147,22 @@ def main():
     video_url = target_item["video_url"]
     caption = target_item["caption"]
 
-    mutation = """
-    mutation CreatePost($input: CreatePostInput!) {
-      createPost(input: $input) {
-        ... on PostActionSuccess {
-          post {
-            id
-            status
-          }
-        }
-        ... on InvalidInputError {
-          message
-        }
-        ... on LimitReachedError {
-          message
-        }
-        ... on UnexpectedError {
-          message
-        }
-      }
-    }
-    """
+    # 1. Publish to Instagram
+    ig_post_id = publish_to_channel(api_key, IG_CHANNEL_ID, "instagram", video_url, caption)
+    if ig_post_id:
+        print(f"[+] SUCCESS! Published to Instagram Reels: Post ID {ig_post_id}")
 
-    variables = {
-        "input": {
-            "channelId": CHANNEL_ID,
-            "mode": "shareNow",
-            "schedulingType": "automatic",
-            "needsApproval": False,
-            "text": caption,
-            "assets": [
-                {
-                    "video": {
-                        "url": video_url,
-                        "metadata": {
-                            "thumbnailOffset": 1500
-                        }
-                    }
-                }
-            ],
-            "metadata": {
-                "instagram": {
-                    "type": "reel",
-                    "shouldShareToFeed": True
-                }
-            }
-        }
-    }
+    time.sleep(3)
 
-    headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
-    resp = requests.post("https://api.buffer.com", json={"query": mutation, "variables": variables}, headers=headers, timeout=60).json()
-
-    post = resp.get("data", {}).get("createPost", {}).get("post")
-    if not post:
-        raise RuntimeError(f"Buffer API error: {resp}")
-
-    post_id = post["id"]
-    print(f"[+] SUCCESS! Published to Instagram Reels: Post ID {post_id}")
+    # 2. Publish to Facebook Page
+    fb_post_id = publish_to_channel(api_key, FB_CHANNEL_ID, "facebook", video_url, caption)
+    if fb_post_id:
+        print(f"[+] SUCCESS! Published to Facebook Reels: Post ID {fb_post_id}")
 
     target_item["published"] = True
     target_item["published_at"] = datetime.now(timezone.utc).isoformat()
-    target_item["buffer_post_id"] = post_id
+    target_item["buffer_post_id"] = ig_post_id
+    target_item["facebook_post_id"] = fb_post_id
 
     with open(MANIFEST_FILE, "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=2)
