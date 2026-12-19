@@ -159,6 +159,10 @@ def main():
     if fb_post_id:
         print(f"[+] SUCCESS! Published to Facebook Reels: Post ID {fb_post_id}")
 
+    if not ig_post_id and not fb_post_id:
+        print("[ERROR] Both Instagram and Facebook publishes failed. Manifest NOT updated.")
+        sys.exit(1)
+
     target_item["published"] = True
     target_item["published_at"] = datetime.now(timezone.utc).isoformat()
     target_item["buffer_post_id"] = ig_post_id
