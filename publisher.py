@@ -1,177 +1,223 @@
-import os
-import sys
 import json
-import argparse
+import os
+import re
+import sys
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import requests
 
+ORG_ID = "6af95805b734c24f5ae61d9f"
 IG_CHANNEL_ID = "6af9587bece6dfde5fce6fbd"
 FB_CHANNEL_ID = "6b0bd6658541f09ecbe0f62f"
 MANIFEST_FILE = "schedule_manifest.json"
+BUFFER_API_URL = "https://api.buffer.com"
+SLOT_HOUR_UTC = 11  # 04:30 PM IST
 
-def get_slot_from_time():
-    hour = datetime.now(timezone.utc).hour
-    # 03:00 UTC is ~08:30 IST -> Slot 1
-    # 11:00 UTC is ~04:30 IST -> Slot 2
-    # 14:00-15:00 UTC is ~08:00 IST -> Slot 3
-    if 2 <= hour <= 6:
-        return "Inside Out"
-    elif 9 <= hour <= 13:
-        return "Stick Story"
-    else:
-        return "Tall Tale 3D"
 
-def publish_to_channel(api_key, channel_id, service, video_url, caption):
-    mutation = """
-    mutation CreatePost($input: CreatePostInput!) {
-      createPost(input: $input) {
-        ... on PostActionSuccess {
-          post {
+def gql_buffer(api_key: str, query: str, variables: dict | None = None) -> dict:
+    payload = {"query": query}
+    if variables is not None:
+        payload["variables"] = variables
+    resp = requests.post(
+        BUFFER_API_URL,
+        json=payload,
+        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+        timeout=30,
+    )
+    resp.raise_for_status()
+    return resp.json()
+
+
+def get_live_buffer_posts(api_key: str) -> dict[str, list[dict]]:
+    q = """
+    query($input: PostsInput!) {
+      posts(input: $input, first: 100) {
+        edges {
+          node {
             id
             status
+            dueAt
+            text
+            channelId
           }
-        }
-        ... on InvalidInputError {
-          message
-        }
-        ... on LimitReachedError {
-          message
-        }
-        ... on UnexpectedError {
-          message
         }
       }
     }
     """
+    by_channel: dict[str, list[dict]] = {}
+    for status in ("scheduled", "sending", "sent"):
+        res = gql_buffer(api_key, q, {"input": {"organizationId": ORG_ID, "filter": {"status": [status]}}})
+        for edge in ((res.get("data") or {}).get("posts") or {}).get("edges") or []:
+            node = edge["node"]
+            by_channel.setdefault(node["channelId"], []).append(node)
+    return by_channel
 
-    meta = {}
-    if service == "instagram":
-        meta = {
-            "instagram": {
-                "type": "reel",
-                "shouldShareToFeed": True
-            }
-        }
-    elif service == "facebook":
-        meta = {
-            "facebook": {
-                "type": "reel"
-            }
-        }
 
-    variables = {
-        "input": {
-            "channelId": channel_id,
-            "mode": "shareNow",
-            "schedulingType": "automatic",
-            "needsApproval": False,
-            "text": caption,
-            "assets": [
-                {
-                    "video": {
-                        "url": video_url,
-                        "metadata": {
-                            "thumbnailOffset": 1500
-                        }
-                    }
-                }
-            ],
-            "metadata": meta
-        }
+def find_existing_post(posts: list[dict], title: str, target_date: str) -> dict | None:
+    norm_title = re.sub(r"[^\w\s]", "", title.lower()).strip()
+    for p in posts:
+        if p.get("status") not in ("scheduled", "sending", "sent"):
+            continue
+        if (p.get("dueAt") or "")[:10] == target_date:
+            return p
+        txt = re.sub(r"[^\w\s]", "", (p.get("text") or "").lower())
+        if norm_title and norm_title in txt:
+            return p
+    return None
+
+
+def create_buffer_post(
+    api_key: str,
+    channel_id: str,
+    service: str,
+    video_url: str,
+    caption: str,
+    due_at_iso: str | None,
+) -> tuple[str | None, str | None]:
+    mutation = """
+    mutation CreatePost($input: CreatePostInput!) {
+      createPost(input: $input) {
+        ... on PostActionSuccess { post { id status dueAt } }
+        ... on InvalidInputError { message }
+        ... on LimitReachedError { message }
+        ... on UnexpectedError { message }
+      }
     }
+    """
+    meta = (
+        {"instagram": {"type": "reel", "shouldShareToFeed": True}}
+        if service == "instagram"
+        else {"facebook": {"type": "reel"}}
+    )
+    post_input = {
+        "channelId": channel_id,
+        "mode": "customScheduled" if due_at_iso else "shareNow",
+        "schedulingType": "automatic",
+        "needsApproval": False,
+        "text": caption,
+        "assets": [{"video": {"url": video_url, "metadata": {"thumbnailOffset": 1500}}}],
+        "metadata": meta,
+    }
+    if due_at_iso:
+        post_input["dueAt"] = due_at_iso
 
-    headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
-    resp = requests.post("https://api.buffer.com", json={"query": mutation, "variables": variables}, headers=headers, timeout=60).json()
+    res = gql_buffer(api_key, mutation, {"input": post_input})
+    cp = (res.get("data") or {}).get("createPost") or {}
+    if cp.get("post"):
+        return cp["post"]["id"], None
+    return None, cp.get("message") or str(res)
 
-    post = resp.get("data", {}).get("createPost", {}).get("post")
-    if not post:
-        print(f"[!] Warning: Failed to publish to {service} ({channel_id}): {resp}")
-        return None
-
-    return post["id"]
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--slot", default="auto", choices=["auto", "morning", "afternoon", "evening", "Inside Out", "Stick Story", "Tall Tale 3D"])
-    args = parser.parse_args()
-
     api_key = os.environ.get("BUFFER_API_KEY")
     if not api_key:
-        print("[ERROR] BUFFER_API_KEY environment variable not set!")
-        sys.exit(1)
-
-    if not os.path.exists(MANIFEST_FILE):
-        print(f"[ERROR] {MANIFEST_FILE} not found!")
+        print("[ERROR] BUFFER_API_KEY not set!")
         sys.exit(1)
 
     with open(MANIFEST_FILE, "r", encoding="utf-8") as f:
         manifest = json.load(f)
 
-    target_style = args.slot
-    if target_style == "auto":
-        target_style = get_slot_from_time()
-    elif target_style == "morning":
-        target_style = "Inside Out"
-    elif target_style == "afternoon":
-        target_style = "Stick Story"
-    elif target_style == "evening":
-        target_style = "Tall Tale 3D"
+    live_posts = get_live_buffer_posts(api_key)
+    ig_posts = live_posts.get(IG_CHANNEL_ID, [])
+    fb_posts = live_posts.get(FB_CHANNEL_ID, [])
 
-    print(f"[*] Cloud Publisher Triggered. Target Style/Slot: {target_style}")
+    now_utc = datetime.now(timezone.utc)
+    today_str = now_utc.strftime("%Y-%m-%d")
 
-    # Find next unposted video for this style
-    target_item = None
-    target_key = None
+    used_dates = set()
+    latest_dt = now_utc.replace(hour=SLOT_HOUR_UTC, minute=0, second=0, microsecond=0)
+    for item in manifest.values():
+        if item.get("style") == "Zack D 3D" and item.get("due_at"):
+            used_dates.add(item["due_at"][:10])
+            dt = datetime.fromisoformat(item["due_at"].replace("Z", "+00:00"))
+            if dt > latest_dt:
+                latest_dt = dt
 
-    for k, item in manifest.items():
-        if not item.get("published") and item.get("style") == target_style:
-            target_item = item
-            target_key = k
+    pending = [
+        (k, v) for k, v in manifest.items()
+        if v.get("style") == "Zack D 3D" and not v.get("published")
+    ]
+    pending.sort(key=lambda x: x[1].get("due_at", "9999-12-31T11:00:00Z"))
+    print(f"[*] Zack D 3D pending/queued items: {len(pending)}")
+
+    posted_today = any((p.get("dueAt") or "")[:10] == today_str and p.get("status") == "sent" for p in ig_posts)
+    limit_hit = False
+
+    for pid, item in pending:
+        if limit_hit:
             break
 
-    # If no video found for that exact style, pick any next unposted video
-    if not target_item:
-        print(f"[!] No remaining unposted video for '{target_style}'. Finding next available video...")
-        for k, item in manifest.items():
-            if not item.get("published"):
-                target_item = item
-                target_key = k
-                break
+        due_iso = item.get("due_at")
+        if not due_iso:
+            continue
+        due_dt = datetime.fromisoformat(due_iso.replace("Z", "+00:00"))
+        target_date = due_iso[:10]
 
-    if not target_item:
-        print("[*] All 150 videos have been published! 🎉")
-        return
+        # Reconcile already-sent scheduled items
+        if due_dt <= now_utc:
+            if item.get("buffer_post_id") and item.get("facebook_post_id"):
+                item["published"] = True
+                item["published_at"] = due_iso
+                continue
+            if target_date == today_str and not posted_today and now_utc.hour >= SLOT_HOUR_UTC:
+                # Slot time passed today and not yet posted -> post now as fallback
+                due_iso = None
+            else:
+                # Bump missed past-due unqueued item forward to next open day (1/day strict)
+                cand = max(latest_dt, now_utc.replace(hour=SLOT_HOUR_UTC, minute=0, second=0, microsecond=0)) + timedelta(days=1)
+                while cand.strftime("%Y-%m-%d") in used_dates:
+                    cand += timedelta(days=1)
+                due_iso = cand.strftime("%Y-%m-%dT%H:%M:%SZ")
+                item["due_at"] = due_iso
+                used_dates.add(due_iso[:10])
+                target_date = due_iso[:10]
+                latest_dt = cand
 
-    print(f"[+] Publishing: '{target_item['title']}' ({target_item.get('style')})")
-    video_url = target_item["video_url"]
-    caption = target_item["caption"]
+        if not item.get("buffer_post_id"):
+            ex = find_existing_post(ig_posts, item["title"], target_date)
+            if ex:
+                item["buffer_post_id"] = ex["id"]
+        if not item.get("facebook_post_id"):
+            ex = find_existing_post(fb_posts, item["title"], target_date)
+            if ex:
+                item["facebook_post_id"] = ex["id"]
 
-    # 1. Publish to Instagram
-    ig_post_id = publish_to_channel(api_key, IG_CHANNEL_ID, "instagram", video_url, caption)
-    if ig_post_id:
-        print(f"[+] SUCCESS! Published to Instagram Reels: Post ID {ig_post_id}")
+        if item.get("buffer_post_id") and item.get("facebook_post_id"):
+            item["queued_in_buffer"] = True
+            if due_iso is None:
+                item["published"] = True
+                item["published_at"] = now_utc.isoformat()
+            continue
 
-    time.sleep(3)
+        for svc, ch_id, field in [
+            ("instagram", IG_CHANNEL_ID, "buffer_post_id"),
+            ("facebook", FB_CHANNEL_ID, "facebook_post_id"),
+        ]:
+            if item.get(field):
+                continue
+            post_id, err = create_buffer_post(api_key, ch_id, svc, item["video_url"], item["caption"], due_iso)
+            if post_id:
+                print(f"[+] {pid} -> {svc} queued/published ({post_id}) for {due_iso or 'NOW'}")
+                item[field] = post_id
+                if due_iso is None:
+                    posted_today = True
+                time.sleep(2)
+            else:
+                print(f"[!] {pid} -> {svc} error: {err}")
+                if "limit" in (err or "").lower() or "maximum" in (err or "").lower():
+                    limit_hit = True
+                    break
 
-    # 2. Publish to Facebook Page
-    fb_post_id = publish_to_channel(api_key, FB_CHANNEL_ID, "facebook", video_url, caption)
-    if fb_post_id:
-        print(f"[+] SUCCESS! Published to Facebook Reels: Post ID {fb_post_id}")
-
-    if not ig_post_id and not fb_post_id:
-        print("[ERROR] Both Instagram and Facebook publishes failed. Manifest NOT updated.")
-        sys.exit(1)
-
-    target_item["published"] = True
-    target_item["published_at"] = datetime.now(timezone.utc).isoformat()
-    target_item["buffer_post_id"] = ig_post_id
-    target_item["facebook_post_id"] = fb_post_id
+        if item.get("buffer_post_id") and item.get("facebook_post_id"):
+            item["queued_in_buffer"] = True
+            if due_iso is None:
+                item["published"] = True
+                item["published_at"] = now_utc.isoformat()
 
     with open(MANIFEST_FILE, "w", encoding="utf-8") as f:
-        json.dump(manifest, f, indent=2)
+        json.dump(manifest, f, indent=2, ensure_ascii=False)
+    print("[+] Done updating schedule_manifest.json.")
 
-    print("[+] Updated manifest saved.")
 
 if __name__ == "__main__":
     main()
