@@ -1261,10 +1261,11 @@
     "video_url": "https://github.com/tyson377/reels-cloud-pipeline/releases/download/v2.0-zackd-1/blender-neck-crack-3d.mp4",
     "caption": "What Actually Happens When You Crack Your Neck 🧠⚡\n\n👉 If you crack your neck, that loud pop isn't your bones grinding together.\n\nFollow for 1 new 3D science & physics explainer every day at 04:30 PM! 🧠⚡\n\n#reels #instagramreels #facebookreels #3danimation #zackdfilms #physics #science #howitworks #viral",
     "due_at": "2027-01-01T11:00:00Z",
-    "published": false,
+    "published": true,
     "queued_in_buffer": true,
     "buffer_post_id": "6b351fc4066df54c828e1b9c",
-    "facebook_post_id": "6b351fc76fcef7f14c0642e7"
+    "facebook_post_id": "6b351fc76fcef7f14c0642e7",
+    "published_at": "2027-01-01T11:00:00Z"
   },
   "blender-plane-window-3d": {
     "title": "Why Do Airplanes Have a Tiny Hole in Every Window 🧠⚡",
@@ -1372,9 +1373,9 @@
     "caption": "What Actually Happens When Your Arm Falls Asleep 🧠⚡\n\n👉 If you wake up with a numb, tingly arm, your blood didn't actually stop flowing.\n\nFollow for 1 new 3D science & physics explainer every day at 04:30 PM! 🧠⚡\n\n#reels #instagramreels #facebookreels #3danimation #zackdfilms #physics #science #howitworks #viral",
     "due_at": "2027-01-11T11:00:00Z",
     "published": false,
-    "queued_in_buffer": false,
-    "buffer_post_id": null,
-    "facebook_post_id": null
+    "queued_in_buffer": true,
+    "buffer_post_id": "6b37d0f44ded4d9c9106dfae",
+    "facebook_post_id": "6b37d0f785d68a419c481884"
   },
   "blender-bone-fracture-3d": {
     "title": "What Actually Happens When a Bone Breaks 🧠⚡",
