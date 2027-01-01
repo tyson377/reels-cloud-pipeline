@@ -1249,10 +1249,11 @@
     "video_url": "https://github.com/tyson377/reels-cloud-pipeline/releases/download/v2.0-zackd-1/blender-bridge-resonance-3d.mp4",
     "caption": "Why Soldiers Break Step When Crossing a Bridge 🤯\n\n👉 If soldiers march in lockstep across a steel bridge, their boots can tear the entire structure apart.\n\nFollow for 1 new 3D science & physics explainer every day at 04:30 PM! 🧠⚡\n\n#reels #instagramreels #facebookreels #3danimation #zackdfilms #physics #science #howitworks #viral",
     "due_at": "2026-12-31T11:00:00Z",
-    "published": false,
+    "published": true,
     "queued_in_buffer": true,
     "buffer_post_id": "6b351fbe6fcef7f14c064232",
-    "facebook_post_id": "6b351fc12d966fc1e3abba77"
+    "facebook_post_id": "6b351fc12d966fc1e3abba77",
+    "published_at": "2026-12-31T11:00:00Z"
   },
   "blender-neck-crack-3d": {
     "title": "What Actually Happens When You Crack Your Neck 🧠⚡",
@@ -1360,9 +1361,9 @@
     "caption": "What Happens If You Crack an Egg 60 Feet Underwater? 🤯\n\n👉 If you crack an egg sixty feet underwater, it won't spread out or disappear.\n\nFollow for 1 new 3D science & physics explainer every day at 04:30 PM! 🧠⚡\n\n#reels #instagramreels #facebookreels #3danimation #zackdfilms #physics #science #howitworks #viral",
     "due_at": "2027-01-10T11:00:00Z",
     "published": false,
-    "queued_in_buffer": false,
-    "buffer_post_id": null,
-    "facebook_post_id": null
+    "queued_in_buffer": true,
+    "buffer_post_id": "6b378145bb0f54f22d5dd972",
+    "facebook_post_id": "6b3781481ce30ac4b7f69c49"
   },
   "blender-arm-asleep-3d": {
     "title": "What Actually Happens When Your Arm Falls Asleep 🧠⚡",
