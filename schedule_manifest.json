@@ -1273,10 +1273,11 @@
     "video_url": "https://github.com/tyson377/reels-cloud-pipeline/releases/download/v2.0-zackd-1/blender-plane-window-3d.mp4",
     "caption": "Why Do Airplanes Have a Tiny Hole in Every Window 🧠⚡\n\n👉 If you look closely at an airplane window, you'll notice a tiny hole near the bottom.\n\nFollow for 1 new 3D science & physics explainer every day at 04:30 PM! 🧠⚡\n\n#reels #instagramreels #facebookreels #3danimation #zackdfilms #physics #science #howitworks #viral",
     "due_at": "2027-01-02T11:00:00Z",
-    "published": false,
+    "published": true,
     "queued_in_buffer": true,
     "buffer_post_id": "6b351fcb1ce30ac4b7f51050",
-    "facebook_post_id": "6b351fceefeef029ca1b5311"
+    "facebook_post_id": "6b351fceefeef029ca1b5311",
+    "published_at": "2027-01-02T11:00:00Z"
   },
   "blender-sinking-car-3d": {
     "title": "Why Can't You Open a Car Door Underwater 🧠⚡",
@@ -1384,9 +1385,9 @@
     "caption": "What Actually Happens When a Bone Breaks 🧠⚡\n\n👉 If you break a bone in your arm, your body starts repairing it within minutes.\n\nFollow for 1 new 3D science & physics explainer every day at 04:30 PM! 🧠⚡\n\n#reels #instagramreels #facebookreels #3danimation #zackdfilms #physics #science #howitworks #viral",
     "due_at": "2027-01-12T11:00:00Z",
     "published": false,
-    "queued_in_buffer": false,
-    "buffer_post_id": null,
-    "facebook_post_id": null
+    "queued_in_buffer": true,
+    "buffer_post_id": "6b390cb6392b2fb2d353c259",
+    "facebook_post_id": "6b390cb9392b2fb2d353c340"
   },
   "blender-brain-freeze-3d": {
     "title": "What Actually Happens When You Get a Brain Freeze 🧠⚡",
